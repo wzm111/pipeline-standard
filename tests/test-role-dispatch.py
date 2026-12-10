@@ -395,6 +395,36 @@ class RoleDispatchTests(unittest.TestCase):
                     state.pop(field)
                     R._atomic(path, state)
 
+    def test_begin_auto_resolves_model_when_routing_runtime_is_set(self):
+        personal = self.root / "personal-models.json"
+        personal.write_text(json.dumps({
+            "schema_version": 1,
+            "runtimes": {
+                "orca": {
+                    "scope_guardian": {
+                        "model": "gemini-4-neon",
+                        "effort": "high",
+                        "task_routes": {
+                            "routine_review": {"model": "gemini-4-carbon", "effort": "medium"}
+                        }
+                    }
+                }
+            }
+        }))
+        ticket = D.begin(*self.args, "scope_guardian", routing_runtime="orca", personal_models=personal)
+        self.assertEqual(ticket["requested_model"], "gemini-4-neon")
+        self.assertEqual(ticket["requested_effort"], "high")
+        self.assertEqual(ticket["model_source"], "personal")
+        D.accepted(*self.args, ticket["id"], "g1")
+        self.done(ticket)
+        routed = D.begin(*self.args, "scope_guardian", routing_runtime="orca",
+                         task_kind="routine_review", risk="low", complexity="simple", personal_models=personal)
+        self.assertEqual(routed["requested_model"], "gemini-4-carbon")
+        self.assertEqual(routed["requested_effort"], "medium")
+        self.assertEqual(routed["task_kind"], "routine_review")
+        D.accepted(*self.args, routed["id"], "g2")
+        self.done(routed)
+
 
 if __name__ == "__main__":
     unittest.main()

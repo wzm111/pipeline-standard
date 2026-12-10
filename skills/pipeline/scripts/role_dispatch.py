@@ -108,13 +108,28 @@ def _parameters(value, model, effort):
 
 
 def begin(project_root, run_id, owner_token, role, *, executor_id=None, requested_model=None, requested_effort=None,
-          native_parameters=None, workflow_phase=None, work_item=None, advice_case=None, routing_runtime=None):
+          native_parameters=None, workflow_phase=None, work_item=None, advice_case=None, routing_runtime=None,
+          task_kind=None, risk="unknown", complexity="unknown", personal_models=None):
     """Before native spawn/follow-up: one compact attempt, no invented creation."""
     M._validate(role, executor_id or "new-executor", "reused" if executor_id else "created")
-    model, effort = _model(requested_model), _effort(requested_effort)
-    parameters = _parameters(native_parameters, model, effort)
     if routing_runtime not in (None, "codex", "claude", "gemini", "orca"):
         raise ValueError("unsupported dispatch routing runtime")
+    model_source = None
+    if routing_runtime is not None and requested_model is None and requested_effort is None:
+        import model_config as MC
+        personal = (Path(personal_models) if personal_models is not None
+                    else Path.home() / ".config/pipeline-standard/models.json")
+        resolved = MC.resolve(routing_runtime, personal, Path(project_root) / "pipeline.models.json")
+        role_entry = resolved["roles"].get(role)
+        if role_entry:
+            pref = role_entry["preference"]
+            model_source = role_entry["source"]
+            if task_kind is not None:
+                pref = MC.select_task_route(role, pref, task_kind=task_kind, risk=risk, complexity=complexity)["preference"]
+            requested_model = pref.get("model")
+            requested_effort = pref.get("effort")
+    model, effort = _model(requested_model), _effort(requested_effort)
+    parameters = _parameters(native_parameters, model, effort)
     if workflow_phase is not None and workflow_phase not in WORKFLOW_PHASES:
         raise ValueError("workflow phase must be implementation or verification")
     if any(owner_token in text for text in (model, effort, executor_id or "")):
@@ -175,6 +190,10 @@ def begin(project_root, run_id, owner_token, role, *, executor_id=None, requeste
             item["native_parameters"] = parameters
         if routing_runtime is not None:
             item["routing_runtime"] = routing_runtime
+        if model_source is not None:
+            item["model_source"] = model_source
+        if task_kind is not None:
+            item["task_kind"] = task_kind
         if workflow_phase is not None:
             item.update(workflow_phase=workflow_phase, workflow_origin=_progress(state))
         state.setdefault("role_dispatches", []).append(item)

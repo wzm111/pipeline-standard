@@ -422,6 +422,15 @@ class CheckTests(unittest.TestCase):
         self.assertNotIn("running_checks", R.status(self.root)["state"])
         self.assertEqual(self.execute("recovered")["exit_code"], 0)
 
+    def test_impact_not_confirmed_returns_actionable_reuse_hint(self):
+        first = self.execute("r1", impact_covered=True)
+        self.assertEqual(first["exit_code"], 0)
+        self.assertNotIn("reuse_hint", first)
+        second = self.execute("r2", impact_covered=False)
+        self.assertFalse(second["reused"])
+        self.assertEqual(second["reuse_decision"]["reason"], "impact_not_confirmed")
+        self.assertIn("--impact-covered", second["reuse_hint"])
+
 
 if __name__ == "__main__":
     unittest.main()

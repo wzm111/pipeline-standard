@@ -448,6 +448,24 @@ class PipelineCliTests(unittest.TestCase):
                           '{"gate":"PASS","owner_token":"not-public"}', expected=2)
         self.assertEqual(result["error"], "ValueError")
 
+    def test_policy_ack_batches_allocation_and_plan_and_solution_review_returns_next_action(self):
+        started = self.cli("start", "--project", str(self.root), "--review-risk", "low",
+                           "--review-reason", "batch startup", "--stage", "review", "--compact")
+        self.receipt = started["receipt"]
+        plan_json = json.dumps({
+            "checks": {"unit": {"argv": [sys.executable, "-c", "print('ok')"], "scope": ["src"], "coverage": ["unit"], "write_paths": []}},
+            "required_checks": ["unit"],
+        })
+        acked = self.cli("policy-ack", "--receipt", self.receipt, "--revision", started["policy"]["revision"],
+                         "--allocation", '{"mode":"direct","reason":"small_scope","assignments":[]}',
+                         "--plan", plan_json, "--plan-name", "p1")
+        self.assertEqual(acked["allocation"]["mode"], "direct")
+        self.assertIn("/artifacts/check_plan/p1.json", acked["plan"])
+        review = self.cli("report", "--receipt", self.receipt, "--kind", "solution_review", "--name", "sr-1",
+                          "--json", '{"gate":"PASS","summary":"ok"}')
+        self.assertIn("solution_returned", review["next_action"])
+        self.assertIn("supervision", review)
+
 
 if __name__ == "__main__":
     unittest.main()

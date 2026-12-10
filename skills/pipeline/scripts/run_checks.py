@@ -451,8 +451,11 @@ def _execute_check(project_root, run_id, owner_token, name, *, argv, scope, inte
                                "log_sha256": hashlib.sha256(log_bytes).hexdigest(), **timing})
         if interrupted is not None:
             raise interrupted
-        return {"report": path, "reused": False, "exit_code": exit_code, "result_class": result_class,
-                "seconds": seconds, "inputs_stable": stable, "reuse_decision": decision}
+        result = {"report": path, "reused": False, "exit_code": exit_code, "result_class": result_class,
+                  "seconds": seconds, "inputs_stable": stable, "reuse_decision": decision}
+        if decision.get("reason") == "impact_not_confirmed":
+            result["reuse_hint"] = "Pass --impact-covered when scope covers all affected paths so unchanged checks can be reused."
+        return result
     finally:
         if process is not None and process.poll() is None:
             _stop(process)

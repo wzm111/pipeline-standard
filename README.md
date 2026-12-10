@@ -17,7 +17,7 @@ pipeline 是一套由编码智能体执行的 skill 和本地工具。你描述�
 - **视觉自查**：页面任务沿用项目设计，记录实际截图、查看与复核；缺少真实观察时保留待验。
 - **本地诊断**：运行记录可在本地预览，诊断模块不自动上传报告。
 
-[快速试用](docs/TRY-PIPELINE.md) · [稳定版 v3.14.21](https://github.com/wzm111/pipeline-standard/releases/tag/v3.14.21)
+[快速试用](docs/TRY-PIPELINE.md) · [稳定版 v3.14.22](https://github.com/wzm111/pipeline-standard/releases/tag/v3.14.22)
 
 ## 三步开始
 
@@ -33,7 +33,7 @@ bash install.sh
 
 默认同时安装 Claude Code、Codex、Gemini 和 Orca；仅安装一端可用 `bash install.sh --claude`、`bash install.sh --codex`、`bash install.sh --gemini` 或 `bash install.sh --orca`。
 
-安装器将 skill 链接到当前仓库，并为 Claude 准备角色和 hook 链接，请保留仓库目录。首次安装准备本机默认模型配置；重装保留已有选择。上述命令安装当前默认分支的内容，需要固定版本时，使用 `git clone --branch v3.14.21 --depth 1 https://github.com/wzm111/pipeline-standard.git`，再进入仓库执行安装命令。
+安装器将 skill 链接到当前仓库，并为 Claude 准备角色和 hook 链接，请保留仓库目录。首次安装准备本机默认模型配置；重装保留已有选择。上述命令安装当前默认分支的内容，需要固定版本时，使用 `git clone --branch v3.14.22 --depth 1 https://github.com/wzm111/pipeline-standard.git`，再进入仓库执行安装命令。
 
 当前推荐完整仓库安装：`agents/`、`hooks/`、模板和脚本共同组成工具。只复制 `SKILL.md` 或 `skills/pipeline/` 不能视为完整安装；第三方目录的一键安装、官方插件商店上架尚未作为已验证能力提供。
 

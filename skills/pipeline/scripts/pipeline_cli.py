@@ -153,6 +153,12 @@ def parser():
     owned["dispatch-bind"].add_argument("--dispatch-id", required=True)
     owned["dispatch-bind"].add_argument("--observation-ref", required=True)
     owned["policy-ack"].add_argument("--revision", required=True)
+    owned["policy-ack"].add_argument("--allocation", dest="ack_allocation",
+                                     help="optional allocation-decide JSON to batch startup in one call")
+    owned["policy-ack"].add_argument("--plan", dest="ack_plan",
+                                     help="optional check-plan JSON to batch startup in one call")
+    owned["policy-ack"].add_argument("--plan-name", dest="ack_plan_name", default="initial-plan",
+                                     help="plan artifact name when --plan is supplied with policy-ack")
     owned["allocation-review"].add_argument("--change-id", required=True, help="stable id of a meaningful authorized scope change")
     owned["allocation-decide"].add_argument("--json", required=True, dest="allocation_payload",
                                            help="mode, technical reason and developer assignments; records a plan, never spawns")
@@ -455,7 +461,19 @@ def dispatch(args):
         return {"report": ref, "notice": "Visual evidence only; no aesthetic or business PASS."}, 0
     if args.action == "policy-ack":
         import run_policy
-        return run_policy.acknowledge(root, run_id, owner, args.revision), 0
+        result = run_policy.acknowledge(root, run_id, owner, args.revision)
+        if args.ack_allocation is not None:
+            import work_allocation as W
+            alloc = json.loads(args.ack_allocation)
+            if not isinstance(alloc, dict) or set(alloc) != {"mode", "reason", "assignments"}:
+                raise ValueError("allocation decision requires mode, reason and assignments")
+            result["allocation"] = W.decide(root, run_id, owner, **alloc)
+        if args.ack_plan is not None:
+            import check_plan as P
+            payload = _plan_payload(args.ack_plan)
+            result["plan"] = P.save_plan(root, run_id, owner, args.ack_plan_name,
+                                         payload.get("checks"), payload.get("required_checks"))
+        return result, 0
     if args.action in {"task-start", "task-end"}:
         import run_tasks as T
         if args.action == "task-start":
@@ -577,6 +595,17 @@ def dispatch(args):
             requested_acceptance = submitted.get("gate") == "PASS" or (
                 submitted.get("gate") not in {"CONCERNS", "FAIL"} and submitted.get("plan_ref") is not None)
             return result, int(requested_acceptance and judgment.get("gate") != "PASS")
+        if args.kind == "solution_review":
+            gate = submitted.get("gate") if isinstance(submitted, dict) else None
+            next_action = (
+                "Record solution_returned feedback; call wait if awaiting Gate 1 approval, "
+                "or update --stage implementation --activity execution before dispatching developer."
+                if gate == "PASS" else
+                "Address solution review findings and re-submit solution_review before implementation."
+            )
+            return {"run_id": run_id, "report": relative,
+                    "supervision": _supervision(root, run_id, "startup"),
+                    "next_action": next_action}, 0
         return {"run_id": run_id, "report": relative}, 0
     return _finish(root, run_id, owner, outcome=args.outcome, stopped=args.stopped,
                    stop_evidence=args.stop_evidence, direct=args.direct)
