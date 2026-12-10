@@ -113,7 +113,7 @@ def begin(project_root, run_id, owner_token, role, *, executor_id=None, requeste
     M._validate(role, executor_id or "new-executor", "reused" if executor_id else "created")
     model, effort = _model(requested_model), _effort(requested_effort)
     parameters = _parameters(native_parameters, model, effort)
-    if routing_runtime not in (None, "codex", "claude"):
+    if routing_runtime not in (None, "codex", "claude", "gemini", "orca"):
         raise ValueError("unsupported dispatch routing runtime")
     if workflow_phase is not None and workflow_phase not in WORKFLOW_PHASES:
         raise ValueError("workflow phase must be implementation or verification")

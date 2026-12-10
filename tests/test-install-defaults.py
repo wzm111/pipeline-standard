@@ -16,15 +16,15 @@ class InstalledDefaultsTests(unittest.TestCase):
         self.home = Path(self.temp.name)
         self.config = self.home / ".config/pipeline-standard/models.json"
 
-    def install(self):
-        return subprocess.run(["bash", str(ROOT / "install.sh"), "--codex"], capture_output=True, text=True,
+    def install(self, target="--codex"):
+        return subprocess.run(["bash", str(ROOT / "install.sh"), target], capture_output=True, text=True,
                               env=dict(os.environ, PIPELINE_INSTALL_HOME=str(self.home)))
 
     def test_first_install_has_defaults_without_project_configuration(self):
         result = self.install()
         self.assertEqual(result.returncode, 0, result.stderr)
         data = json.loads(self.config.read_text())
-        for runtime in ("codex", "claude"):
+        for runtime in ("codex", "claude", "gemini", "orca"):
             self.assertEqual(len(data["runtimes"][runtime]), 5)
             self.assertTrue(all(c == {"model": "inherit"} for c in data["runtimes"][runtime].values()))
         resolved = subprocess.run(["python3", str(self.home / ".codex/skills/pipeline/scripts/resolve-models.py"),
@@ -33,6 +33,26 @@ class InstalledDefaultsTests(unittest.TestCase):
         self.assertEqual(resolved.returncode, 0, resolved.stderr)
         self.assertTrue(all(r["source"] == "personal" for r in json.loads(resolved.stdout)["roles"].values()))
         self.assertFalse((self.home / "pipeline.models.json").exists())
+
+    def test_gemini_and_orca_install_links_and_resolve_defaults(self):
+        for flag, rel_link, runtime in (
+            ("--gemini", ".gemini/config/skills/pipeline", "gemini"),
+            ("--orca", ".agents/skills/pipeline", "orca"),
+        ):
+            with self.subTest(runtime=runtime):
+                result = self.install(flag)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                link = self.home / rel_link
+                self.assertTrue(link.is_symlink())
+                self.assertEqual(link.resolve(), (ROOT / "skills/pipeline").resolve())
+                resolved = subprocess.run(
+                    ["python3", str(link / "scripts/resolve-models.py"),
+                     "--runtime", runtime, "--project", str(self.home), "--personal", str(self.config)],
+                    capture_output=True, text=True)
+                self.assertEqual(resolved.returncode, 0, resolved.stderr)
+                roles = json.loads(resolved.stdout)["roles"]
+                self.assertEqual(len(roles), 5)
+                self.assertTrue(all(r["source"] == "personal" and r["preference"] == {"model": "inherit"} for r in roles.values()))
 
     def test_upgrade_preserves_user_choice_and_unknown_extension_bytes(self):
         self.assertEqual(self.install().returncode, 0)

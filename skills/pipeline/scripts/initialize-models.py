@@ -7,6 +7,9 @@ from pathlib import Path
 import sys
 import tempfile
 
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True
+
 from model_config import DEFAULT_MODELS, read_document
 
 

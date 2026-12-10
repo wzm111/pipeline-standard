@@ -7,7 +7,7 @@
 ![Last commit](https://img.shields.io/github/last-commit/wzm111/pipeline-standard?style=flat-square)
 [![CI](https://github.com/wzm111/pipeline-standard/actions/workflows/test.yml/badge.svg)](https://github.com/wzm111/pipeline-standard/actions/workflows/test.yml)
 
-**用对话完成需求、开发、测试和交付，支持 Claude Code 与 Codex。**
+**用对话完成需求、开发、测试和交付，支持 Claude Code、Codex、Gemini 与 Orca。**
 
 pipeline 是一套由编码智能体执行的 skill 和本地工具。你描述需求，智能体明确范围与验收标准，按复杂度选择直接实现或必要的角色协作，并记录可核验的执行证据。项目差异由智能体维护的 `PIPELINE.md` 承载，无需先填写配置、选择流程档位或学习内部命令。
 
@@ -31,7 +31,7 @@ cd pipeline-standard
 bash install.sh
 ```
 
-默认同时安装 Claude Code 和 Codex；仅安装一端可用 `bash install.sh --claude` 或 `bash install.sh --codex`。
+默认同时安装 Claude Code、Codex、Gemini 和 Orca；仅安装一端可用 `bash install.sh --claude`、`bash install.sh --codex`、`bash install.sh --gemini` 或 `bash install.sh --orca`。
 
 安装器将 skill 链接到当前仓库，并为 Claude 准备角色和 hook 链接，请保留仓库目录。首次安装准备本机默认模型配置；重装保留已有选择。上述命令安装当前默认分支的内容，需要固定版本时，使用 `git clone --branch v3.14.21 --depth 1 https://github.com/wzm111/pipeline-standard.git`，再进入仓库执行安装命令。
 
@@ -50,6 +50,10 @@ $pipeline 给列表增加搜索功能，并验证空结果和清空搜索的行�
 ```text
 /pipeline 给列表增加搜索功能，并验证空结果和清空搜索的行为
 ```
+
+**Gemini：** 在对话中激活 `pipeline` skill 并直接描述需求（与 Codex 一样使用写前契约校验，不含 Claude 的 `PreToolUse` 硬拦截 hook）。
+
+**Orca：** 在 Orca 会话中激活 `pipeline` skill 并直接描述需求，支持原生子 agent 或 Orca worker 协作（使用写前契约校验；仅已配置 hook 的 Claude worker 具备 `PreToolUse` 硬拦截）。
 
 缺少项目契约时，智能体识别项目并补齐 `PIPELINE.md`，保留已有规则；只询问无法推断且影响结果的关键信息。每个需求只做当前目标及必要配套，无关问题不自动加入开发或验收。
 

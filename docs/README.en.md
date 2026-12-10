@@ -5,7 +5,7 @@ English · [简体中文](../README.md)
 [![CI](https://github.com/wzm111/pipeline-standard/actions/workflows/test.yml/badge.svg)](https://github.com/wzm111/pipeline-standard/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](../LICENSE)
 
-**A conversational development workflow for Claude Code and Codex: bounded scope, visible progress, and verifiable delivery evidence.**
+**A conversational development workflow for Claude Code, Codex, Gemini, and Orca: bounded scope, visible progress, and verifiable delivery evidence.**
 
 Describe a task in your coding-agent session. Pipeline helps the agent define scope and acceptance, implement the change, run appropriate checks, and summarize the result. Small tasks stay in the current session; complex work uses the necessary roles. The agent maintains a project-specific `PIPELINE.md` contract.
 
@@ -29,7 +29,7 @@ cd pipeline-standard
 bash install.sh
 ```
 
-Install only one runtime with `bash install.sh --codex` or `bash install.sh --claude`. These commands install the current default branch. For a fixed release, clone with `--branch v3.14.21 --depth 1` instead.
+Install only one runtime with `bash install.sh --codex`, `bash install.sh --claude`, `bash install.sh --gemini`, or `bash install.sh --orca`. These commands install the current default branch. For a fixed release, clone with `--branch v3.14.21 --depth 1` instead.
 
 Review the installer before running it. It creates skill links and local model defaults; for Claude Code it also links agents and hooks. Keep the checkout at its installed location. Existing model choices are preserved on reinstall. Hook activation for a project is part of project setup, not a promise that every host operation is intercepted.
 
@@ -43,7 +43,7 @@ In a Codex project session:
 $pipeline Add search to the list. Verify empty results and clearing the search. Keep this task scoped to the affected list and tests.
 ```
 
-In Claude Code, use `/pipeline` with the same request.
+In Claude Code, use `/pipeline` with the same request. In Gemini or Orca, activate the `pipeline` skill and describe the same request (workflow write checks apply; no Claude `PreToolUse` hard hook unless running a hook-enabled Claude worker).
 
 For a reproducible starting point, follow the [isolated walkthrough](TRY-PIPELINE.md#english), which also includes a synthetic UI task. No business account or production data is required.
 

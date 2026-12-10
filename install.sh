@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# pipeline-standard 安装/同步:同时支持 Claude Code 与 Codex。
-# 新电脑:clone 本目录后执行 bash install.sh 即可；可用 --claude 或 --codex 限定目标。
+# pipeline-standard 安装/同步:支持 Claude Code、Codex、Gemini 与 Orca。
+# 新电脑:clone 本目录后执行 bash install.sh 即可；可用 --claude、--codex、--gemini 或 --orca 限定目标。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
@@ -8,9 +8,9 @@ TARGET="${1:---all}"
 INSTALL_HOME="${PIPELINE_INSTALL_HOME:-$HOME}"
 
 case "$TARGET" in
-  --all|--claude|--codex) ;;
+  --all|--claude|--codex|--gemini|--orca) ;;
   *)
-    echo "用法: bash install.sh [--all|--claude|--codex]" >&2
+    echo "用法: bash install.sh [--all|--claude|--codex|--gemini|--orca]" >&2
     exit 2
     ;;
 esac
@@ -49,6 +49,18 @@ install_codex() {
   echo "Codex: 链接 skills/pipeline"
 }
 
+install_gemini() {
+  mkdir -p "$INSTALL_HOME/.gemini/config/skills"
+  link_skill "$ROOT/skills/pipeline" "$INSTALL_HOME/.gemini/config/skills/pipeline"
+  echo "Gemini: 链接 skills/pipeline"
+}
+
+install_orca() {
+  mkdir -p "$INSTALL_HOME/.agents/skills"
+  link_skill "$ROOT/skills/pipeline" "$INSTALL_HOME/.agents/skills/pipeline"
+  echo "Orca: 链接 skills/pipeline"
+}
+
 if ! command -v python3 >/dev/null 2>&1; then
   echo "安装未完成:需要 python3 初始化并校验本机模型配置。请让智能体协助处理。" >&2
   exit 1
@@ -57,11 +69,15 @@ python3 "$ROOT/skills/pipeline/scripts/initialize-models.py" --target "$INSTALL_
 
 if [ "$TARGET" = "--all" ] || [ "$TARGET" = "--claude" ]; then install_claude; fi
 if [ "$TARGET" = "--all" ] || [ "$TARGET" = "--codex" ]; then install_codex; fi
+if [ "$TARGET" = "--all" ] || [ "$TARGET" = "--gemini" ]; then install_gemini; fi
+if [ "$TARGET" = "--all" ] || [ "$TARGET" = "--orca" ]; then install_orca; fi
 
 cat <<'NOTE'
 完成。可在新会话或已有会话中调用 skill：
 - Claude Code：/pipeline <任务描述>
 - Codex：$pipeline <任务描述>
+- Gemini：在对话中激活 pipeline skill（全局链接位于 ~/.gemini/config/skills/pipeline）
+- Orca：在对话中激活 pipeline skill（全局链接位于 ~/.agents/skills/pipeline）
 
 在项目会话直接描述需求，首次会自动接入，无需手填配置。
 已准备本机默认角色配置；项目配置优先，升级保留你的选择。

@@ -67,7 +67,7 @@ class ModelConfigTests(unittest.TestCase):
                 CORE.resolve("codex", self.personal, self.project, defaults=defaults)
 
     def test_portable_seed_has_no_version_specific_models_or_efforts(self):
-        for runtime in ("codex", "claude"):
+        for runtime in ("codex", "claude", "gemini", "orca"):
             roles = CORE.resolve(runtime, self.personal, self.project)["roles"]
             self.assertEqual(set(roles), CORE.ROLES)
             self.assertTrue(all(row["preference"] == {"model": "inherit"} for row in roles.values()))
@@ -352,6 +352,24 @@ class CapabilityTests(unittest.TestCase):
         for changed in ({"agent_spawn": False}, {"role_inherit": False}):
             with self.assertRaises(ValueError):
                 CORE.claude_role_parameters(allowed, dict(host, **changed))
+
+    def test_gemini_and_orca_parameters_and_fallback(self):
+        for fn, expected_app in (
+            (CORE.gemini_subagent_parameters, "gemini_subagent"),
+            (CORE.orca_worker_parameters, "orca_worker"),
+        ):
+            with self.subTest(app=expected_app):
+                plan = fn(self.preference, self.host)
+                self.assertEqual(plan["application"], expected_app)
+                self.assertFalse(plan["fallback"])
+                self.assertEqual(plan["parameters"], {"model": "host-supplied-model", "effort": "medium"})
+                inherited = fn({"model": "inherit"}, {"agent_spawn": True})
+                self.assertEqual(inherited["parameters"], {"model": "inherit"})
+                fallback = fn(dict(self.preference, fallback="inherit"), {"agent_spawn": True})
+                self.assertTrue(fallback["fallback"])
+                self.assertEqual(fallback["parameters"], {"model": "inherit"})
+                with self.assertRaises(ValueError):
+                    fn(self.preference, {"agent_spawn": True})
 
 
 if __name__ == "__main__":

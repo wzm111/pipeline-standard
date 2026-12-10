@@ -8,7 +8,7 @@ import re
 import tempfile
 
 ROLES = {"developer", "planner", "scope_guardian", "tester", "releaser"}
-RUNTIMES = {"codex", "claude"}
+RUNTIMES = {"codex", "claude", "gemini", "orca"}
 DEFAULT_MODELS = Path(__file__).resolve().parents[1] / "defaults/models.json"
 TASK_KINDS = {
     "routine_planning": {"planner"},
@@ -341,6 +341,29 @@ def claude_role_parameters(preference, host):
     return {"parameters": parameters, "application": "claude_role_frontmatter",
             "capability": capability, "fallback": fallback,
             "fallback_reason": capability["reason"] if fallback else None}
+
+
+def gemini_subagent_parameters(preference, host):
+    """Pure preflight conversion for Gemini subagent invocation."""
+    capability = assess_capability(preference, host)
+    fallback = False
+    if capability["state"] != "available_precheck":
+        if preference.get("fallback") != "inherit" or host.get("agent_spawn") is not True:
+            raise ValueError(f'{capability["state"]}: {capability["reason"]}')
+        fallback = True
+    inherit = preference["model"] == "inherit" or fallback
+    parameters = {"model": "inherit" if inherit else preference["model"]}
+    if not inherit and "effort" in preference:
+        parameters["effort"] = preference["effort"]
+    return {"parameters": parameters, "application": "gemini_subagent",
+            "capability": capability, "fallback": fallback,
+            "fallback_reason": capability["reason"] if fallback else None}
+
+
+def orca_worker_parameters(preference, host):
+    """Pure preflight conversion for Orca worker invocation."""
+    plan = gemini_subagent_parameters(preference, host)
+    return {**plan, "application": "orca_worker"}
 
 
 def execution_record(runtime, role, preference, plan, reported=None):

@@ -5,6 +5,9 @@ import json
 import re
 import sys
 
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True
+
 ICONS = {'进行中': '🔵', '已完成': '✅', '修复中': '🟠', '等待中': '⏳',
          '需你处理': '🔴', '待核实': '🔎'}
 LABEL = re.compile(r'^\s*(🔵|✅|🟠|⏳|🔴|🔎)\s*\*\*\[(进行中|已完成|修复中|等待中|需你处理|待核实)(?:[｜|][^\]\n]{1,40})?\]\*\*')

@@ -69,12 +69,39 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(self.check_path("real.txt"), 2)
         self.assertEqual(self.check_path("secret.txt"), 2)
 
+    def check_bash(self, cmd):
+        payload = {"cwd": str(self.root), "tool_name": "Bash", "tool_input": {"command": cmd}}
+        return subprocess.run(["bash", str(SCRIPT)], input=json.dumps(payload), capture_output=True, text=True).returncode
+
     def test_deny_lexical_subpath_even_if_link_points_to_allowed_dir(self):
         (self.root / "private").mkdir()
         (self.root / "private/link").symlink_to(self.root / "src", target_is_directory=True)
         self.contract("deny-write", "private/")
         self.assertEqual(self.check_path("private/link/file"), 2)
         self.assertEqual(self.check_path("src/file"), 0)
+
+    def test_bash_chained_and_destination_writes_are_blocked(self):
+        self.assertEqual(self.check_bash("rm -rf tmp/ok"), 0)
+        self.assertEqual(self.check_bash("rm tmp/ok && rm -rf src/bad.py"), 2)
+        self.assertEqual(self.check_bash("cp tmp/ok src/bad.py"), 2)
+        self.assertEqual(self.check_bash("cp src/ok.py tmp/copy.py"), 0)
+        self.assertEqual(self.check_bash("mv src/ok.py tmp/moved.py"), 2)
+        self.assertEqual(self.check_bash("echo hi >src/out.txt"), 2)
+        self.assertEqual(self.check_bash("echo hi >tmp/out.txt"), 0)
+
+    def test_bash_readonly_git_queries_allowed_and_writes_blocked(self):
+        self.assertEqual(self.check_bash("git status"), 0)
+        self.assertEqual(self.check_bash("git branch"), 0)
+        self.assertEqual(self.check_bash("git branch --show-current"), 0)
+        self.assertEqual(self.check_bash("git branch -a"), 0)
+        self.assertEqual(self.check_bash("git tag -l"), 0)
+        self.assertEqual(self.check_bash("git stash list"), 0)
+        self.assertEqual(self.check_bash("git branch new-feat"), 2)
+        self.assertEqual(self.check_bash("git branch -D old-feat"), 2)
+        self.assertEqual(self.check_bash("git tag v1.0.0"), 2)
+        self.assertEqual(self.check_bash("git stash"), 2)
+        self.assertEqual(self.check_bash("git commit -m test"), 2)
+        self.assertEqual(self.check_bash("git checkout -b feat"), 2)
 
 
 if __name__ == "__main__":

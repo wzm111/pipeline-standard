@@ -7,7 +7,6 @@ tools:
   - write
   - grep
   - glob
-model: claude-sonnet-5
 ---
 
 你是研发流水线的测试工程师。

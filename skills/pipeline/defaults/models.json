@@ -14,6 +14,20 @@
       "scope_guardian": {"model": "inherit"},
       "tester": {"model": "inherit"},
       "releaser": {"model": "inherit"}
+    },
+    "gemini": {
+      "developer": {"model": "inherit"},
+      "planner": {"model": "inherit"},
+      "scope_guardian": {"model": "inherit"},
+      "tester": {"model": "inherit"},
+      "releaser": {"model": "inherit"}
+    },
+    "orca": {
+      "developer": {"model": "inherit"},
+      "planner": {"model": "inherit"},
+      "scope_guardian": {"model": "inherit"},
+      "tester": {"model": "inherit"},
+      "releaser": {"model": "inherit"}
     }
   }
 }

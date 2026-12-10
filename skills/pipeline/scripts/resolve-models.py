@@ -5,14 +5,18 @@ import json
 from pathlib import Path
 import sys
 
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from model_config import (ROLES, claude_role_parameters, codex_spawn_parameters,
+                          gemini_subagent_parameters, orca_worker_parameters,
                           read_document, read_layer, resolve, routine_release_execution, select_task_route)  # noqa: E402
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--runtime", choices=("codex", "claude"), required=True)
+    parser.add_argument("--runtime", choices=("codex", "claude", "gemini", "orca"), required=True)
     parser.add_argument("--project", type=Path, default=Path.cwd())
     parser.add_argument("--personal", type=Path, default=Path.home() / ".config/pipeline-standard/models.json")
     parser.add_argument("--temporary", help="session-only role object as JSON; never persisted")
@@ -68,8 +72,13 @@ def main():
                         result["preference"], current_model=args.current_model,
                         current_effort=args.current_effort, host=host)
                 elif host is not None:
-                    convert = codex_spawn_parameters if args.runtime == "codex" else claude_role_parameters
-                    result["launch_plan"] = convert(result["preference"], host)
+                    converters = {
+                        "codex": codex_spawn_parameters,
+                        "claude": claude_role_parameters,
+                        "gemini": gemini_subagent_parameters,
+                        "orca": orca_worker_parameters,
+                    }
+                    result["launch_plan"] = converters[args.runtime](result["preference"], host)
     except (OSError, ValueError) as error:
         print(f"模型配置未加载：{error}", file=sys.stderr)
         return 1
