@@ -439,6 +439,7 @@ def release_source_scope(root, state):
     plans = _plans(root, state, snapshot)
     definitions = {ref: P._read_plan(root, state["run_id"], state["owner_token"], ref, state, snapshot) for ref in plans}
     replacements, ancestors = {}, {}
+    resolved_plans = set()
     leaf = latest.get("plan_ref") if latest else None
     if state.get("supersession_reviews") and leaf in definitions:
         import check_supersession
@@ -456,6 +457,8 @@ def release_source_scope(root, state):
         chain = solution_chain(root, state, snapshot=snapshot)
         if chain and chain[-1][1]["payload"]["plan_ref"] == leaf:
             ancestors = {solution["payload"]["plan_ref"]: ref for ref, solution, _ in chain[:-1]}
+            resolved_plans = {_read(root, state, path, "solution_review", snapshot)["payload"]["plan_ref"]
+                              for _, solution, _ in chain for path in solution["payload"].get("resolves", [])}
     results = {ref: P._inspect_snapshot(root, state, ref, snapshot) for ref in plans}
     retained, used = {}, set()
     verdict = {}
@@ -503,7 +506,7 @@ def release_source_scope(root, state):
         required_then.update(definitions[ref]["required_checks"])
         if results[ref]["gate"] == "PASS":
             continue
-        if (ref in ancestors and results[leaf]["gate"] == "PASS"
+        if ((ref in ancestors or ref in resolved_plans) and results[leaf]["gate"] == "PASS"
                 and _covered_ancestor(root, state, ref, leaf, definitions, snapshot,
                                       results[ref]["check_failures"], replacements, retained)):
             continue
@@ -546,10 +549,10 @@ def _review_reports(root, state, kind, snapshot=None):
     return [(ref, report) for ref, report in reports if _current(report, state)]
 
 
-def _review_executor(state, reports, role, earliest):
+def _review_executor(state, reports, role, earliest, *, gate="PASS"):
     _, report = reports[-1]
     payload = report["payload"]
-    if not isinstance(payload, dict) or payload.get("gate") != "PASS":
+    if not isinstance(payload, dict) or payload.get("gate") != gate:
         return None
     lower_bound = R._timestamp(earliest)
     for _, prior in reports[:-1]:
@@ -596,8 +599,8 @@ def _retry_parent(root, state, reports, index, requirement, plan_time, developer
     for position in range(first, index + 1):
         ref, attempt = reports[position]
         review = attempt["payload"]
-        if not digests.get(ref) or any(review.get(key) != payload.get(key)
-                                       for key in ("plan_ref", "requirement_ref", "amends")):
+        if (not digests.get(ref) or "resolves" in review or "continuation_reviews" in review
+                or any(review.get(key) != payload.get(key) for key in ("plan_ref", "requirement_ref", "amends"))):
             return None
         planner = _review_executor(state, reports[:position + 1], "scope_guardian", earliest)
         if (not planner or not planner.get("host_executor_id") or _executor_ids(planner) & developers
@@ -626,11 +629,16 @@ def _retry_parent(root, state, reports, index, requirement, plan_time, developer
 
 def solution_chain(root, state, *, guardians=None, snapshot=None):
     """Return accepted ancestry; optionally collect every participant for tester independence."""
-    import check_plan as P
     if snapshot is None:
         snapshot = {"digests": {}, "reports": {}}
-    requirements = _review_reports(root, state, "dual_review", snapshot)
     reports = _review_reports(root, state, "solution_review", snapshot)
+    return _solution_chain(root, state, reports, guardians, snapshot)
+
+
+def _solution_chain(root, state, reports, guardians, snapshot):
+    import check_plan as P
+    import review_recovery as recovery
+    requirements = _review_reports(root, state, "dual_review", snapshot)
     if not requirements or not reports:
         return []
     requirement_ref, requirement = requirements[-1]
@@ -644,6 +652,7 @@ def solution_chain(root, state, *, guardians=None, snapshot=None):
     child_plan = None
     index = len(reports) - 1
     retried = False
+    recovered = False
     while index >= 0:
         ref, report = reports[index]
         payload = report["payload"]
@@ -657,7 +666,22 @@ def solution_chain(root, state, *, guardians=None, snapshot=None):
         plan_time = _read(root, state, plan_ref, "check_plan", snapshot)["recorded_at"]
         earliest = requirement["recorded_at"]
         parent_index = index - 1
-        if "retries" in payload:
+        if "continuation_reviews" in payload and ("amends" not in payload or "retries" in payload):
+            return []
+        if "resolves" in payload:
+            suffix = payload["resolves"]
+            if not isinstance(suffix, list) or not suffix or index <= len(suffix) or "retries" in payload:
+                return []
+            parent_index = index - len(suffix) - 1
+            pending = reports[parent_index + 1:index]
+            if (suffix != [path for path, _ in pending] or "amends" not in payload
+                    or not recovery.summary(payload)
+                    or not recovery.pending_suffix(root, state, requirement_ref, reports[parent_index],
+                                                   pending, snapshot, used_dispatches)):
+                return []
+            earliest = max(earliest, pending[-1][1]["recorded_at"], key=R._timestamp)
+            recovered = True
+        elif "retries" in payload:
             retried = True
             parent_index = _retry_parent(root, state, reports, index, requirement, plan_time,
                                          developers, used_dispatches)
@@ -674,21 +698,29 @@ def solution_chain(root, state, *, guardians=None, snapshot=None):
         if (not planner or planner["id"] in used_dispatches or _executor_ids(planner) & developers
                 or R._timestamp(plan_time) > R._timestamp(report["recorded_at"])):
             return []
-        if child_plan is not None and (
-                not set(plan["required_checks"]) <= set(child_plan["required_checks"])
-                or any(key not in child_plan["checks"] or
-                       not set(check["coverage"]) <= set(child_plan["checks"][key]["coverage"])
-                       for key, check in plan["checks"].items())):
+        if child_plan is not None and not recovery.preserves(plan, child_plan):
             return []
         chain.append((ref, report, planner))
         used_plans.add(plan_ref)
         used_dispatches.add(planner["id"])
         if "amends" not in payload:
+            # A fresh pre-development signature may replace an initial PASS on
+            # the identical frozen plan. It cannot discard an amendment or gap.
+            if any(not isinstance(old["payload"], dict) or old["payload"].get("gate") != "PASS"
+                   or old["payload"].get("dispatch_id") == planner["id"]
+                   or any(key in old["payload"] for key in ("amends", "retries", "resolves", "continuation_reviews"))
+                   or old["payload"].get("requirement_ref") != requirement_ref
+                   or old["payload"].get("plan_ref") != plan_ref for _, old in reports[:index]):
+                return []
             if retried and not all(state.get("review_digests", {}).get(path)
                                    for path in [requirement_ref, *(ref for ref, _, _ in chain)]):
                 return []
+            participants = [item for item in state.get("role_dispatches", []) if item["id"] in used_dispatches]
+            if recovered and not recovery.authenticated(root, state, requirement_ref, reports[index:],
+                                                       participants, snapshot):
+                return []
             if guardians is not None:
-                guardians.extend(item for item in state.get("role_dispatches", []) if item["id"] in used_dispatches)
+                guardians.extend(participants)
             return list(reversed(chain))
         child_plan = plan
         index = parent_index
@@ -717,16 +749,28 @@ def _apply_expert_reviews(root, state, result, snapshot=None):
     solutions = solution_chain(root, state, guardians=guardians, snapshot=snapshot)
     verifications = _review_reports(root, state, "verification_review", snapshot)
     if solutions:
+        import review_recovery
         solution_ref, solution, _ = solutions[-1]
         plan_ref = result.get("plan_ref")
-        if solution["payload"].get("plan_ref") == plan_ref:
+        delivery = review_recovery.delivery(root, state, solutions, guardians, snapshot)
+        if delivery is None:
+            failure = "incomplete_delivery_review_chain"
+        elif solution["payload"].get("plan_ref") == plan_ref:
             failure = "missing_current_independent_verification"
             if verifications:
                 verification_ref, verification = verifications[-1]
                 checks = result["checks"]
                 tester = _review_executor(state, verifications, "tester", solution["recorded_at"])
-                reviewers = set().union(*(_executor_ids(planner) for planner in guardians))
-                if (tester and not _executor_ids(tester) & (reviewers | _developers(state))
+                excluded, high = delivery
+                recovered = any("resolves" in item["payload"] or "continuation_reviews" in item["payload"]
+                                for _, item, _ in solutions)
+                if (tester and not _executor_ids(tester) & excluded
+                        and (not recovered or (tester.get("host_executor_id")
+                             and state.get("review_digests", {}).get(verification_ref)
+                             and all(old["payload"].get("dispatch_id") != tester["id"]
+                                     for _, old in verifications[:-1] if isinstance(old["payload"], dict))))
+                        and (not (high or recovered and review_recovery.high_risk(state))
+                             or review_recovery.routed(root, state, {"tester": [tester]}))
                         and verification["payload"].get("solution_ref") == solution_ref
                         and verification["payload"].get("checks") == checks
                         and all(R._timestamp(_read(root, state, ref, "check", snapshot)["recorded_at"])

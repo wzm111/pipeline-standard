@@ -1,5 +1,4 @@
 """Explicit review obligations across tasks and accepted deliveries."""
-from copy import deepcopy
 from pathlib import Path
 
 import run_evidence as E
@@ -90,10 +89,12 @@ def require_source_write(root, state, paths):
 def task_decision(root, state, risk, reason, continuation, retrospective, independent_goal=False):
     import managed_qa as Q
     previous_required = required(state) or bool(Q._review_reports(root, state, "dual_review"))
-    if risk is None and continuation is None and not retrospective:
+    if risk is None and continuation is None and not retrospective and not independent_goal:
         # Legacy API calls cannot silently discard an outstanding obligation.
         if previous_required:
-            return {**deepcopy(decision(state)), "required": True}
+            previous = decision(state)
+            return {"risk": previous.get("risk", "unknown"), "reason": "continued review obligation",
+                    "required": True, "retrospective": False, "continuation_of": None, "independent_goal": False}
         return None
     if risk is None or not isinstance(reason, str) or not reason.strip():
         raise ValueError("review decision requires risk and reason")
@@ -116,7 +117,8 @@ def task_decision(root, state, risk, reason, continuation, retrospective, indepe
             or bool(source and source.get("required"))
             or (previous_required and not independent_goal),
             "retrospective": bool(retrospective), "continuation_of": continuation,
-            "independent_goal": bool(independent_goal)}
+            "independent_goal": bool(independent_goal),
+            **({"independent_after": state["tasks"][-1]["task_id"]} if independent_goal else {})}
 
 
 def validate_development(root, state):
@@ -138,12 +140,16 @@ def validate_development(root, state):
         progress_feedback.require_transition(root, state, "solution_returned", review=(ref, report["recorded_at"]))
 
 
-def validate_pre_activation(root, state):
+def validate_pre_activation(root, state, *, generic_check=False):
     """Only pre-activation obligations, never post-release smoke or closeout."""
     import release_blockers
     release_blockers.require_clear(root, state)
     import managed_qa as Q
-    if not required(state) and not Q._review_reports(root, state, "dual_review"):
+    if generic_check:
+        import review_recovery
+        if not review_recovery.activation_review_required(root, state):
+            return
+    elif not required(state) and not Q._review_reports(root, state, "dual_review"):
         return
     verifications = Q._review_reports(root, state, "verification_review")
     solutions = Q._review_reports(root, state, "solution_review")
@@ -165,7 +171,9 @@ def validate_pre_activation(root, state):
             raise ValueError("activation requires current task checks or explicit reuse")
         proof = Q._validate_ref(root, state, ref)
         coverage.update(proof.get("coverage", []))
-    release = state["release_plan"]
+    # Direct and planned activation can run without a release adapter. Their
+    # reviewed source slots still precede activation and live readback.
+    release = state.get("release_plan", {"required_before": [], "required_after": ["release_identity", "release_smoke"]})
     snapshot = P._snapshot(root, state["run_id"], state)
     post_only = set(release["required_after"]) | {"release_activation"}
     for check_id, check in plan["checks"].items():
@@ -189,7 +197,7 @@ def validate_pre_activation(root, state):
             failures = set(judgment.get("check_failures", {}))
             missing = set(judgment.get("missing_checks", []))
             if (not (failures or missing) or not failures <= post_checks
-                    or not missing <= set(release["required_after"])):
+                    or not missing <= post_only):
                 raise ValueError("source QA has unresolved pre-activation concerns")
     required_before = set(release["required_before"]) | (
         set(plan["required_checks"]) - set(release["required_after"]) - {"build", "release_activation"})

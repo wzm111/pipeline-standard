@@ -178,8 +178,8 @@ def _claim_state(root, run_id, state, name, write_paths, *, testing=True, activa
     command = None
     if activation:
         import project_release_gate
-        import release_blockers
-        release_blockers.require_clear(root, state)
+        import review_control
+        review_control.validate_pre_activation(root, state, generic_check=True)
         command = project_release_gate.activation_command(root, state, name, activation_context)
     E.write_paths_conflict(root, write_paths, [])
     claims = state.setdefault("running_checks", [])
