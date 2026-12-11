@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from unittest.mock import patch
 
@@ -460,6 +461,58 @@ class ReleaseChecksTests(unittest.TestCase):
         replacement = next_action("inspect_activated_release")
         self.assertNotEqual(replacement["candidate_id"], previous)
         self.assertFalse(replacement["activated"])
+
+    def test_fresh_process_resumes_after_activation_without_building_or_switching_again(self):
+        self.prechecks()
+        self.build()
+        candidate_id = F.public_status(*self.args)["candidate_id"]
+        activate_argv = [sys.executable, "-B", "-c",
+                         "from pathlib import Path; p=Path('activations'); "
+                         "p.write_text((p.read_text() if p.exists() else '') + Path('artifact').read_text() + '\\n')"]
+        self.execute("switch", "activate", activate_argv, expected_candidate_id=candidate_id)
+        # The original process has no more work: recover solely from persisted
+        # records in a new interpreter, as after losing the caller at this point.
+        recovery = textwrap.dedent('''
+            import json, sys
+            from pathlib import Path
+            scripts, root, run_id, owner, candidate_id, activate_argv = json.load(sys.stdin)
+            sys.path.insert(0, scripts)
+            import release_checks as F
+            args = Path(root), run_id, owner
+            status = F.public_status(*args)
+            assert status["next_action"] == "smoke", status["next_action"]
+            assert status["candidate_id"] == candidate_id
+            try:
+                F.execute(*args, "retry-switch", phase="activate", argv=activate_argv,
+                          scope=["source.py"], timeout=10, expected_candidate_id=candidate_id)
+            except ValueError as error:
+                assert "already activated" in str(error), str(error)
+            else:
+                raise AssertionError("duplicate activation was accepted")
+            result = F.execute(*args, "resumed-readback", phase="smoke",
+                argv=[sys.executable, "-B", "-c",
+                      "from pathlib import Path; assert Path('activations').read_text().splitlines() == ['verified-output']"],
+                scope=["source.py"], coverage=["release_identity"], timeout=10,
+                expected_candidate_id=candidate_id)
+            assert result["release_accepted"]
+            assert F.public_status(*args)["next_action"] == "closeout"
+            F.closeout(*args)
+            assert F.public_status(*args)["next_action"] == "finish"
+            print("recovered")
+        ''')
+        result = subprocess.run([sys.executable, "-B", "-c", recovery], text=True,
+            input=json.dumps([str(Path(__file__).resolve().parents[1] / "skills/pipeline/scripts"),
+                              str(self.root), self.args[1], self.args[2], candidate_id, activate_argv]),
+            cwd=self.root, capture_output=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "recovered")
+        self.assertEqual((self.root / "build-count").read_text(), "1")
+        self.assertEqual((self.root / "activations").read_text().splitlines(), ["verified-output"])
+        self.assertEqual(F.public_status(*self.args)["candidate_id"], candidate_id)
+        phases = [attempt["phase"] for attempt in self.plan()["attempts"]]
+        self.assertEqual(phases.count("build"), 1)
+        self.assertEqual(phases.count("activate"), 1)
+        self.assertEqual(phases.count("smoke"), 1)
 
     def test_status_inspects_unreadable_activation_before_and_after_closeout(self):
         self.prechecks()
