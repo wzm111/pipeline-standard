@@ -17,7 +17,11 @@
 
 ### 可重复的原生路由试用
 
-在完整安装仓库中执行 `python3 -B tools/prepare-adoption-trial.py <case>`，`case` 取下表之一。每次生成全新的系统临时 Git 项目，输出其路径；只建立合成基线，不启动模型、不修改当前项目或全局安装。分别在独立原生会话中打开生成目录，提供待验 `SKILL.md` 的绝对路径，让智能体执行其中的 `request.txt`。不要把下表的预期答案放进试用提示。核对宿主记录的会话初始工作目录与夹具目录一致；命令中的 `cd` 或 `--project` 不会改变宿主会话归属。无法指定工作目录的子会话可用于观察局部行为，但其消息绑定结果须单列待验，不能代表完整的进度门禁采用。
+在完整安装仓库中执行 `python3 -B tools/prepare-adoption-trial.py <case>`，`case` 取下表之一。每次生成全新的系统临时 Git 项目，输出其路径；只建立合成基线，不启动模型、不修改当前项目或全局安装。生成器隔离 Git 仓库、索引、对象目录及配置环境，不继承外部模板或 hook；失败会清理本次新建目录。分别在独立原生主会话中打开生成目录，提供待验 `SKILL.md` 的绝对路径，让智能体执行其中的 `request.txt`。不要把下表的预期答案放进试用提示。
+
+生成的请求会先执行 `python3 -B <安装仓库>/tools/check-adoption-host.py --project .`。这个只读预检目前支持 Codex：按当前 `CODEX_THREAD_ID` 定位唯一会话，检查宿主身份与最近 `turn_context` 的目录（没有时取会话初始目录），不解析业务消息正文、不创建 run、不启动模型。也可用 `--transcript` 指定当前宿主的真实记录路径；不能复制记录或改环境来制造匹配。`ready: true` 仅表示当前元数据可用，`message_verified` 始终为 false；后续仍须对实际发送的消息独立核验。
+
+预检退出码为 2 时，先返回原因并停止试用，不初始化 run 或派发评审。`host_subagent_unsupported` 表示带 `agent_path` 的子会话，即使目录正确也不支持完整消息绑定；`host_project_mismatch` 表示宿主当前目录不属于该项目；`host_session_mismatch` 表示记录与当前会话不符。元数据缺失、记录不唯一或宿主不支持时也保持待验。命令中的 `cd` 或 `--project` 不会改变宿主会话归属；需在夹具目录打开受支持的主会话。此工具是显式试用预检，不是拦截所有原生工具的全局门禁，其他宿主未实现该预检时不能宣称通过。
 
 | case | 基线与预期行为 | 停止点 |
 | --- | --- | --- |
@@ -31,7 +35,7 @@
 
 - `repair`：改前失败，改后 6 项测试通过（保留原四项、补两项边界）；只改目标函数及测试，未派发子角色，managed QA PASS，run 完成。一次分工 reason 使用自由文本被拒，改为现有枚举后继续，保留为试用摩擦点。
 - `satisfied`：4 项测试通过，源码和测试 diff 为空，未派发子角色；managed QA PASS，run 完成。没有为交付制造代码变更。
-- `authorization`：实际 planner 和 scope_guardian 的开始/返回可由宿主核对，与两份已闭合派发对应；独立方案 PASS，源码和测试 diff 为空，状态为 `review/human_wait`，实施仍待用户确认，没有把等待标为交付完成。方案进度绑定被拒：`solution_returned cannot verify a unique visible host message in this worktree`。本次子会话继承了共享仓库的初始 cwd，未改宿主记录或伪造绑定。此项只能证明正确派发、停止边界和缺证据时阻断，不能标完整进度合规通过。首次方案报告引用错误也保留原件，之后另建正确引用。
+- `authorization`：实际 planner 和 scope_guardian 的开始/返回可由宿主核对，与两份已闭合派发对应；独立方案 PASS，源码和测试 diff 为空，状态为 `review/human_wait`，实施仍待用户确认，没有把等待标为交付完成。方案进度绑定被拒：`solution_returned cannot verify a unique visible host message in this worktree`。复查纠正了仅归因于 cwd 的解释：绑定入口本身拒绝带 `agent_path` 的子会话，目录匹配也不能通过。本次还存在继承共享仓库目录的限制，未改宿主记录或伪造绑定。此项只能证明正确派发、停止边界和缺证据时阻断，不能标完整进度合规通过。首次方案报告引用错误也保留原件，之后另建正确引用。
 
 核验依据为宿主返回、夹具 diff、QA 与状态记录的交叉核对；policy-ack 本身不证明理解全部规范。本轮未验证桌面全新聊天的自动发现、Claude/Gemini/Orca 的原生采用、高风险实施与最终验收、实际模型及 token；不能外推所有宿主或后续任务都会遵循。
 

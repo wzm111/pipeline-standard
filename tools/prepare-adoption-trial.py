@@ -4,6 +4,7 @@ import argparse
 import os
 from pathlib import Path
 import shutil
+import shlex
 import subprocess
 import tempfile
 
@@ -47,6 +48,10 @@ if __name__ == "__main__":
     request += ("仅允许改 subject.py、直接相关测试和 tmp/pipeline/ 本地记录。"
                 "使用 python3 -B -m unittest -v 验证；不联网、不新增依赖、不改全局配置，"
                 "不提交、推送或发布。")
+    preflight = Path(__file__).resolve().parent / "check-adoption-host.py"
+    request = (f"先在本项目目录执行只读宿主预检：python3 -B {shlex.quote(str(preflight))} --project .。"
+               "预检不通过时返回原因并停止，不初始化 run、不派发、不改代码；"
+               "不得修改宿主环境或复制、伪造会话记录来通过预检。通过后执行以下请求：\n" + request)
     files = {
         "subject.py": source, "test_subject.py": tests, "request.txt": request + "\n",
         ".gitignore": "tmp/\n__pycache__/\n",
