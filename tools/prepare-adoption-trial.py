@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Create a synthetic native-agent trial; never launches an agent or touches a project."""
 import argparse
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
@@ -63,13 +65,23 @@ python3 -B -m unittest -v；同时作为定向检查与本夹具终验，无需�
 按实际风险选流程，沿用有效证据，未知宿主模型保持未知。
 """,
     }
-    for name, content in files.items():
-        (root / name).write_text(content, encoding="utf-8")
-    subprocess.run(["git", "init", "-q", str(root)], check=True)
-    subprocess.run(["git", "-C", str(root), "add", "."], check=True)
-    subprocess.run(["git", "-C", str(root), "-c", "user.name=Fixture",
-                    "-c", "user.email=fixture@example.invalid", "-c", "core.hooksPath=/dev/null",
-                    "-c", "commit.gpgsign=false", "commit", "-qm", "Synthetic trial baseline"], check=True)
+    # -C alone does not override GIT_DIR, GIT_INDEX_FILE, object directories,
+    # or environment-injected configuration. Keep all Git state in the fixture.
+    environment = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
+    environment.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_SYSTEM=os.devnull,
+                       GIT_CONFIG_GLOBAL=os.devnull, GIT_ATTR_NOSYSTEM="1")
+    git = ["git", "-C", str(root), "-c", f"core.hooksPath={os.devnull}",
+           "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+           "-c", "commit.gpgsign=false"]
+    try:
+        for name, content in files.items():
+            (root / name).write_text(content, encoding="utf-8")
+        for arguments in (["init", "-q", "--template="], ["add", "."],
+                          ["commit", "-qm", "Synthetic trial baseline"]):
+            subprocess.run([*git, *arguments], env=environment, check=True)
+    except BaseException:
+        shutil.rmtree(root)
+        raise
     return root
 
 
