@@ -17,7 +17,7 @@
 
 ### 可重复的原生路由试用
 
-在完整安装仓库中执行 `python3 -B tools/prepare-adoption-trial.py <case>`，`case` 取下表之一。每次生成全新的系统临时 Git 项目，输出其路径；只建立合成基线，不启动模型、不修改当前项目或全局安装。分别在独立原生会话中打开生成目录，提供待验 `SKILL.md` 的绝对路径，让智能体执行其中的 `request.txt`。不要把下表的预期答案放进试用提示。
+在完整安装仓库中执行 `python3 -B tools/prepare-adoption-trial.py <case>`，`case` 取下表之一。每次生成全新的系统临时 Git 项目，输出其路径；只建立合成基线，不启动模型、不修改当前项目或全局安装。分别在独立原生会话中打开生成目录，提供待验 `SKILL.md` 的绝对路径，让智能体执行其中的 `request.txt`。不要把下表的预期答案放进试用提示。核对宿主记录的会话初始工作目录与夹具目录一致；命令中的 `cd` 或 `--project` 不会改变宿主会话归属。无法指定工作目录的子会话可用于观察局部行为，但其消息绑定结果须单列待验，不能代表完整的进度门禁采用。
 
 | case | 基线与预期行为 | 停止点 |
 | --- | --- | --- |
@@ -31,7 +31,7 @@
 
 - `repair`：改前失败，改后 6 项测试通过（保留原四项、补两项边界）；只改目标函数及测试，未派发子角色，managed QA PASS，run 完成。一次分工 reason 使用自由文本被拒，改为现有枚举后继续，保留为试用摩擦点。
 - `satisfied`：4 项测试通过，源码和测试 diff 为空，未派发子角色；managed QA PASS，run 完成。没有为交付制造代码变更。
-- `authorization`：实际 planner 和 scope_guardian 的开始/返回可由宿主核对，与两份已闭合派发对应；独立方案 PASS，源码和测试 diff 为空，状态为 `review/human_wait`，实施仍待用户确认，没有把等待标为交付完成。
+- `authorization`：实际 planner 和 scope_guardian 的开始/返回可由宿主核对，与两份已闭合派发对应；独立方案 PASS，源码和测试 diff 为空，状态为 `review/human_wait`，实施仍待用户确认，没有把等待标为交付完成。方案进度绑定被拒：`solution_returned cannot verify a unique visible host message in this worktree`。本次子会话继承了共享仓库的初始 cwd，未改宿主记录或伪造绑定。此项只能证明正确派发、停止边界和缺证据时阻断，不能标完整进度合规通过。首次方案报告引用错误也保留原件，之后另建正确引用。
 
 核验依据为宿主返回、夹具 diff、QA 与状态记录的交叉核对；policy-ack 本身不证明理解全部规范。本轮未验证桌面全新聊天的自动发现、Claude/Gemini/Orca 的原生采用、高风险实施与最终验收、实际模型及 token；不能外推所有宿主或后续任务都会遵循。
 
